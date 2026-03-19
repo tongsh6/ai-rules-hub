@@ -1,0 +1,767 @@
+# ai-rules-hub 仓库方案文档（2.0 团队级治理层）
+
+## 一、项目定位
+
+### 1.1 项目名称
+
+- **仓库名**：`ai-rules-hub`
+- **定位版本**：2.0
+- **定位层级**：团队级治理层
+
+### 1.2 一句话定义
+
+`ai-rules-hub` 是一个面向团队协作的 AI 规则治理系统。  
+它在统一规则源与多工具适配基础上，解决项目规则固化、团队一致性、规则版本化、漂移治理、变更审计与协作分层问题。
+
+### 1.3 项目本质
+
+它不是“个人 rules 工具加强版”，而是一个真正的治理层系统。
+
+它要解决的是：
+
+- 团队成员使用不同 AI 工具导致行为不一致
+- 项目规则组合无法重现
+- 规则来源无法解释
+- 规则变更缺少审计和回滚能力
+- 个人偏好与团队基线混在一起
+
+所以 2.0 的核心不是“安装”，而是：
+
+> **统一、可重现、可解释、可审计、可治理。**
+
+---
+
+## 二、项目目标
+
+## 2.1 核心目标
+
+### 目标一：建立团队统一规则基线
+让不同成员、不同工具看到一致的工程约束。
+
+### 目标二：固化项目规则状态
+让一个项目当前采用的规则组合可重现、可审计、可对齐。
+
+### 目标三：支持规则分层
+让 core、profile、overlay 各自有明确职责。
+
+### 目标四：治理规则冲突
+允许规则被组合、覆盖、解释，而不是靠隐式覆盖。
+
+### 目标五：将规则变更纳入工程治理
+支持版本、PR、CI、校验、回滚。
+
+---
+
+## 2.2 非目标
+
+1. 不做泛化 prompt 市场
+2. 不做模型路由平台
+3. 不做插件市场
+4. 不做 AI 全配置中心
+5. 不把工具自身所有 UI 配置都纳入管理
+6. 不承诺所有工具都 100% 无交互自动安装
+
+---
+
+## 三、适用场景
+
+## 3.1 适合谁
+
+适合：
+
+- 一个团队内部存在多种 AI 工具
+- 团队希望项目级 AI 行为统一
+- 希望规则变更可审计、可追踪
+- 希望不同成员生成内容更一致
+- 希望将规则治理纳入项目工程体系
+
+## 3.2 典型使用方式
+
+团队在项目中维护：
+
+- core rules
+- profile rules
+- team overlay
+- project overlay
+
+然后通过：
+
+```bash
+airules install all --project releasehub
+airules doctor
+airules validate
+airules explain testing.unit_test.required
+```
+
+实现：
+
+- 项目规则组合固定
+- 团队成员一致安装
+- CI 校验规则状态
+- doctor 检测漂移
+- explain 解释规则来源
+
+---
+
+## 四、设计原则
+
+## 4.1 项目规则优先于个人偏好
+
+团队环境下，项目规则必须优先。  
+否则不同成员会因为个人规则差异导致 AI 行为发散。
+
+---
+
+## 4.2 规则必须分层
+
+至少要分出：
+
+- core
+- profile
+- overlay
+
+否则规则来源不清、覆盖关系不清、冲突无法解释。
+
+---
+
+## 4.3 规则必须区分 Policy 和 Guidance
+
+如果所有规则都只是自然语言文本，那么：
+
+- 冲突无法判定
+- lockfile 无法固化
+- doctor 无法解释
+- validate 无法生效
+
+所以 2.0 必须正式区分：
+
+### Policy Rules
+结构化、可判定、可冲突检测。
+
+### Guidance Rules
+自然语言说明，用于增强协作提示，但不参与严格语义冲突判定。
+
+---
+
+## 4.4 规则系统必须可重现
+
+没有 lockfile，团队就没有一致性。
+
+你无法保证：
+
+- 今天和明天安装结果相同
+- A 和 B 的 AI 行为一致
+- CI 环境与本地环境一致
+
+所以 2.0 必须引入规则快照机制。
+
+---
+
+## 4.5 冲突必须可解释
+
+在团队场景中，不能接受“最后一个覆盖前一个”这种黑盒行为。
+
+必须能回答：
+
+- 这条规则来自哪一层
+- 为什么最终生效
+- 谁覆盖了谁
+- 是否是显式覆盖
+- 覆盖理由是什么
+
+---
+
+## 五、功能范围
+
+## 5.1 核心功能总览
+
+1. 规则 registry
+2. 规则分层组合
+3. Policy / Guidance 双模型
+4. merge strategy
+5. 五工具 render
+6. install 分级
+7. metadata
+8. lockfile
+9. doctor
+10. diff
+11. repair
+12. rollback
+13. validate
+14. explain
+15. CI 集成
+
+---
+
+## 5.2 规则 Registry
+
+### 目标
+集中维护团队可复用规则资产。
+
+### 内容结构
+- core
+- profiles
+- overlays
+- versions
+
+### 作用
+团队不再依赖每个人本地维护散装规则，而是基于统一 registry 协作。
+
+---
+
+## 5.3 规则分层模型
+
+### 第一层：Core
+团队 / 组织级通用工程基线。
+
+例如：
+
+- 边界约束
+- 测试要求
+- 变更验证要求
+- 风险提示要求
+
+### 第二层：Profile
+针对某类技术栈、工作模式、任务类型的规则集合。
+
+例如：
+
+- java-backend
+- frontend-vue
+- code-review
+- writing
+- experimental
+
+### 第三层：Overlay
+局部覆盖层。
+
+包括：
+
+- personal overlay
+- team overlay
+- project overlay
+
+### 推荐优先级链
+
+```text
+project overlay > team overlay > personal overlay > profile > core
+```
+
+---
+
+## 5.4 Policy / Guidance 双模型
+
+## Policy Rules
+示例：
+
+```yaml
+key: testing.unit_test.required
+value: true
+type: boolean
+merge_strategy: require-explicit-override
+source: core.testing
+```
+
+### 用于
+- 冲突检测
+- merge
+- lockfile
+- doctor
+- validate
+- explain
+
+---
+
+## Guidance Rules
+示例：
+
+```yaml
+id: guidance.validation.path
+priority: 75
+text: "输出实现方案时必须说明影响范围和最小验证路径。"
+```
+
+### 用于
+- 最终渲染
+- AI 协作文本增强
+- 工程偏好表达
+
+---
+
+## 5.5 Merge Strategy
+
+2.0 必须支持明确的合并策略。
+
+### 推荐支持
+
+#### override
+后者覆盖前者。
+
+#### append
+数组、列表类规则追加。
+
+#### deny-wins
+只要任一层 deny，则最终 deny。
+
+#### require-explicit-override
+关键规则覆盖必须显式声明来源与理由。
+
+---
+
+## 5.6 显式覆盖机制
+
+示例：
+
+```yaml
+policy_rules:
+  - key: testing.unit_test.required
+    value: false
+    type: boolean
+    merge_strategy: require-explicit-override
+    source: profile.experimental
+    overrides: core.testing.unit_test.required
+    reason: "rapid prototyping in experimental mode"
+```
+
+### 价值
+- 避免隐式吞覆盖
+- 支持 explain
+- 支持治理审计
+- 支持团队理解覆盖意图
+
+---
+
+## 5.7 五工具 Render
+
+### 目标
+团队级系统仍然必须支持五工具全覆盖 render：
+
+- Codex
+- Claude Code
+- Gemini
+- Cursor
+- Trae
+
+### 理由
+团队协作不会只用一个工具。  
+render 不全覆盖，团队统一就是空话。
+
+---
+
+## 5.8 Install 分级支持
+
+### Level A：自动安装
+路径稳定、规则入口明确的工具。
+
+### Level B：生成文件 + 路径指引
+边界不稳定或需要用户完成最后一步的工具。
+
+### 注意
+团队场景中 install 不仅要“能写”，还要：
+
+- 可记录
+- 可审计
+- 可重现
+- 可校验
+
+---
+
+## 六、Lockfile 设计
+
+## 6.1 为什么必须有 Lockfile
+
+没有 `airules.lock`，你就无法稳定描述：
+
+- 当前项目到底安装了哪些规则
+- 每层规则用的是什么版本
+- 最终渲染目标是什么
+- 各工具目标文件 checksum 是什么
+
+这会直接导致团队规则状态不可重现。
+
+---
+
+## 6.2 `airules.lock` 示例
+
+```yaml
+version: 1
+project: releasehub
+installed_at: "2026-03-19T12:00:00Z"
+
+resolved_layers:
+  - core.engineering@1.2.0
+  - profile.java-backend@1.0.3
+  - team.standard@1.1.0
+  - project.releasehub@0.3.0
+
+resolved_rules:
+  - id: core.engineering
+    checksum: abc123
+  - id: profile.java-backend
+    checksum: def456
+  - id: team.standard
+    checksum: ghi789
+  - id: project.releasehub
+    checksum: jkl000
+
+rendered_targets:
+  codex:
+    path: ./.codex/AGENTS.md
+    checksum: x111
+  claude-code:
+    path: ./CLAUDE.md
+    checksum: y222
+  gemini:
+    path: ./GEMINI.md
+    checksum: z333
+```
+
+---
+
+## 6.3 Lockfile 的作用
+
+1. 固化规则组合
+2. 固化安装快照
+3. 支持 doctor
+4. 支持 diff
+5. 支持 rollback
+6. 支持 CI 校验
+7. 支持团队环境重现
+
+---
+
+## 七、Metadata / Doctor / Repair / Rollback
+
+## 7.1 Metadata
+
+### 目标
+在渲染后的目标文件头部写入足够元信息。
+
+### 推荐字段
+
+```text
+Generated by: ai-rules-hub
+Tool: codex
+Profile: java-backend
+Overlay-Chain: team.standard, project.releasehub
+Resolved-Version: 2.0
+Rendered-Checksum: a83d91be
+Installed-At: 2026-03-19T12:00:00Z
+```
+
+### 作用
+- 识别文件来源
+- 供 doctor 核验
+- 供 diff / rollback 使用
+- 支持审计
+
+---
+
+## 7.2 Doctor
+
+### 目标
+检查当前本地和项目规则状态是否健康。
+
+### 检测项
+1. 文件是否存在
+2. metadata 是否完整
+3. checksum 是否匹配
+4. lockfile 是否存在
+5. lockfile 与当前文件是否一致
+6. 当前 render 结果是否与目标文件一致
+7. 是否存在未声明漂移
+8. 是否建议 repair / reinstall / rollback
+
+---
+
+## 7.3 Repair
+
+### 目标
+在检测到 metadata 缺失、文件损坏、checksum 漂移时修复目标文件。
+
+### 边界
+repair 应该优先重建目标文件，而不是猜测用户意图。
+
+---
+
+## 7.4 Rollback
+
+### 目标
+回退到最近一次已记录安装状态。
+
+### 作用
+- 防止错误安装破坏当前项目规则
+- 在规则升级失败时快速恢复
+- 降低团队使用风险
+
+---
+
+## 八、Validate 与 Explain
+
+## 8.1 Validate
+
+### 目标
+在安装前或 CI 中校验规则合法性。
+
+### 检查内容
+1. schema 是否合法
+2. merge 是否存在冲突
+3. 是否存在非法覆盖
+4. 是否缺少必须字段
+5. lockfile 是否与当前 registry 一致
+
+---
+
+## 8.2 Explain
+
+### 目标
+解释某条最终规则为何生效。
+
+### 能回答的问题
+- 来源于哪一层
+- 被谁覆盖过
+- 为什么最终是当前值
+- 如果存在显式 override，原因是什么
+
+### 示例命令
+
+```bash
+airules explain testing.unit_test.required
+```
+
+---
+
+## 九、仓库结构建议
+
+```text
+ai-rules-hub/
+├─ README.md
+├─ LICENSE
+├─ docs/
+│  ├─ architecture.md
+│  ├─ rule-schema.md
+│  ├─ merge-strategy.md
+│  ├─ metadata-spec.md
+│  ├─ lockfile-spec.md
+│  ├─ governance.md
+│  ├─ supported-tools.md
+│  └─ roadmap.md
+├─ registry/
+│  ├─ core/
+│  ├─ profiles/
+│  ├─ overlays/
+│  │  ├─ personal/
+│  │  ├─ team/
+│  │  └─ project/
+│  └─ versions/
+├─ adapters/
+│  ├─ codex/
+│  │  ├─ render.ts
+│  │  ├─ install.ts
+│  │  └─ metadata.ts
+│  ├─ claude-code/
+│  │  ├─ render.ts
+│  │  ├─ install.ts
+│  │  └─ metadata.ts
+│  ├─ gemini/
+│  │  ├─ render.ts
+│  │  ├─ install.ts
+│  │  └─ metadata.ts
+│  ├─ cursor/
+│  │  ├─ render.ts
+│  │  ├─ install.ts
+│  │  └─ metadata.ts
+│  └─ trae/
+│     ├─ render.ts
+│     ├─ install.ts
+│     └─ metadata.ts
+├─ cli/
+│  ├─ src/
+│  │  ├─ commands/
+│  │  │  ├─ render.ts
+│  │  │  ├─ install.ts
+│  │  │  ├─ doctor.ts
+│  │  │  ├─ diff.ts
+│  │  │  ├─ repair.ts
+│  │  │  ├─ rollback.ts
+│  │  │  ├─ validate.ts
+│  │  │  └─ explain.ts
+│  │  ├─ core/
+│  │  │  ├─ resolver.ts
+│  │  │  ├─ merge.ts
+│  │  │  ├─ lockfile.ts
+│  │  │  ├─ checksum.ts
+│  │  │  ├─ metadata.ts
+│  │  │  └─ drift-detector.ts
+│  │  └─ utils/
+│  └─ package.json
+├─ examples/
+├─ tests/
+└─ .github/
+   └─ workflows/
+      └─ validate-rules.yml
+```
+
+---
+
+## 十、CLI 设计
+
+## 10.1 最小命令集
+
+```bash
+airules render --project releasehub
+airules install all --project releasehub
+airules doctor
+airules diff
+airules repair
+airules rollback
+airules validate
+airules explain testing.unit_test.required
+```
+
+---
+
+## 10.2 命令说明
+
+### `render`
+根据 registry + overlays 生成最终目标规则文件。
+
+### `install`
+安装当前项目规则组合到本地工具。
+
+### `doctor`
+检查规则状态是否健康。
+
+### `diff`
+比较当前文件、当前 render 结果、lockfile 记录状态。
+
+### `repair`
+修复漂移和损坏。
+
+### `rollback`
+恢复最近一次安装状态。
+
+### `validate`
+校验规则模型和规则状态。
+
+### `explain`
+解释某条规则来源与覆盖链。
+
+---
+
+## 十一、治理机制
+
+## 11.1 规则变更通过 PR
+规则不是个人随手改，而要像代码一样审查。
+
+## 11.2 lockfile 纳入版本控制
+项目规则快照必须跟随代码仓库一起提交。
+
+## 11.3 CI 校验
+PR 时校验：
+
+- schema
+- merge
+- lockfile
+- render 结果
+- 非法漂移
+
+## 11.4 版本发布
+rules registry 应该有版本标签，而不是持续漂移。
+
+---
+
+## 十二、技术选型建议
+
+## 12.1 推荐技术栈
+
+- Node.js
+- TypeScript
+- commander / cac
+- yaml
+- zod
+- fs-extra
+- vitest
+- tsup
+
+### 原因
+2.0 仍然是本地 CLI + 规则解析 + 文件渲染 + CI 集成工具。  
+TypeScript 仍然是更顺手的选择。
+
+---
+
+## 十三、2.0 里程碑
+
+## M1：Registry 分层
+- core
+- profiles
+- overlays
+
+## M2：双模型
+- policy rules
+- guidance rules
+
+## M3：merge strategy
+- override
+- append
+- deny-wins
+- require-explicit-override
+
+## M4：lockfile
+- 项目快照固化
+
+## M5：doctor / diff / validate
+- 可检测、可校验、可解释
+
+## M6：repair / rollback
+- 可修复、可回退
+
+## M7：CI integration
+- validate-rules workflow
+
+---
+
+## 十四、成功标准
+
+1. 团队成员在不同工具中获得一致的项目规则行为
+2. 项目规则组合可重现
+3. 规则变更可追踪、可审计
+4. doctor 能发现漂移和版本失配
+5. lockfile 能稳定固化当前项目状态
+6. explain 能解释最终规则来源
+7. validate 能在 CI 中阻止非法规则进入主干
+
+达到这些标准，`ai-rules-hub` 2.0 才算真正成立。
+
+---
+
+## 十五、推荐推进顺序
+
+1. 先完成 `ai-rules-tool` 1.0
+2. 在真实使用中收敛统一规则源
+3. 再抽象出 2.0 所需的：
+   - registry
+   - policy/guidance
+   - merge strategy
+   - lockfile
+   - validate / explain
+4. 最后进入团队治理阶段
+
+---
+
+## 十六、最终判断
+
+`ai-rules-hub` 2.0 的本质，不是“个人工具做大一点”，而是：
+
+> **团队级 AI 规则治理系统。**
+
+它必须解决：
+
+- 一致性
+- 可重现
+- 可解释
+- 可审计
+- 可修复
+- 可工程化接入
+
+如果没有这些能力，它就不配叫 hub，只是多人共享的 rules 仓库。
